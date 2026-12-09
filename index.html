@@ -1,0 +1,1314 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ONU DRAM Logical Simulator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"SF Pro Text"', '"Noto Sans Thai"', 'sans-serif'],
+            mono: ['"SF Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+          },
+          colors: {
+            apple: {
+              bg: '#F5F5F7',
+              ink: '#1D1D1F',
+              muted: '#AAAAAA',
+              blue: '#007AFF',
+              red: '#FF3B30',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root {
+      --apple-bg: #F5F5F7;
+      --apple-ink: #1D1D1F;
+      --apple-muted: #AAAAAA;
+      --apple-blue: #007AFF;
+      --apple-red: #FF3B30;
+      --card-bg: rgba(255, 255, 255, 0.82);
+      --card-border: rgba(29, 29, 31, 0.08);
+      --card-shadow: 0 4px 24px rgba(29, 29, 31, 0.04), 0 1px 2px rgba(29, 29, 31, 0.03);
+      --inset-bg: #F5F5F7;
+      --inset-hover: #EAEAEF;
+      --inset-border: rgba(29, 29, 31, 0.06);
+      --surface-bg: #FFFFFF;
+      --surface-border: rgba(29, 29, 31, 0.08);
+      --header-bg: rgba(245, 245, 247, 0.78);
+      --bus-track: rgba(29, 29, 31, 0.12);
+      --slider-track: rgba(29, 29, 31, 0.12);
+      --blue-glow: none;
+      --error-bg: rgba(255, 59, 48, 0.1);
+      --ease-apple: cubic-bezier(0.25, 1, 0.5, 1);
+      --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    html.dark {
+      --apple-bg: #000000;
+      --apple-ink: #F5F5F7;
+      --apple-muted: #AAAAAA;
+      --apple-blue: #007AFF;
+      --apple-red: #FF453A;
+      --card-bg: rgba(29, 29, 31, 0.82);
+      --card-border: rgba(255, 255, 255, 0.1);
+      --card-shadow: 0 8px 32px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(255, 255, 255, 0.04);
+      --inset-bg: rgba(255, 255, 255, 0.05);
+      --inset-hover: rgba(255, 255, 255, 0.1);
+      --inset-border: rgba(255, 255, 255, 0.08);
+      --surface-bg: rgba(44, 44, 46, 0.85);
+      --surface-border: rgba(255, 255, 255, 0.1);
+      --header-bg: rgba(0, 0, 0, 0.72);
+      --bus-track: rgba(255, 255, 255, 0.15);
+      --slider-track: rgba(255, 255, 255, 0.18);
+      --blue-glow: 0 0 16px rgba(0, 122, 255, 0.45);
+      --error-bg: rgba(255, 69, 58, 0.16);
+    }
+
+    body {
+      background-color: var(--apple-bg);
+      color: var(--apple-ink);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Noto Sans Thai", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      transition: background-color 0.35s var(--ease-apple), color 0.35s var(--ease-apple);
+    }
+
+    /* Sticky Translucent Apple Header */
+    .apple-sticky-nav {
+      background: var(--header-bg);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--card-border);
+      transition: background-color 0.35s var(--ease-apple), border-color 0.35s var(--ease-apple);
+    }
+
+    /* Apple Frosted Surface Card */
+    .apple-card {
+      background: var(--card-bg);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--card-border);
+      border-radius: 24px;
+      box-shadow: var(--card-shadow);
+      transition: transform 0.35s var(--ease-apple), box-shadow 0.35s var(--ease-apple), background-color 0.35s var(--ease-apple), border-color 0.35s var(--ease-apple);
+    }
+
+    .apple-inset {
+      background: var(--inset-bg);
+      border: 1px solid var(--inset-border);
+      border-radius: 16px;
+      transition: background-color 0.35s var(--ease-apple), border-color 0.35s var(--ease-apple);
+    }
+
+    .apple-surface {
+      background: var(--surface-bg);
+      border: 1px solid var(--surface-border);
+      transition: background-color 0.35s var(--ease-apple), border-color 0.35s var(--ease-apple), color 0.35s var(--ease-apple);
+    }
+
+    .apple-text { color: var(--apple-ink); transition: color 0.35s var(--ease-apple); }
+    .apple-muted { color: var(--apple-muted); }
+    .apple-error-text { color: var(--apple-red); }
+    .apple-blue-active {
+      background-color: var(--apple-blue);
+      color: #FFFFFF;
+      border-color: var(--apple-blue);
+      box-shadow: var(--blue-glow);
+    }
+
+    .apple-inset-btn {
+      background: var(--inset-bg);
+      color: var(--apple-ink);
+      border-color: var(--inset-border);
+    }
+    .apple-inset-btn:hover {
+      background: var(--inset-hover);
+    }
+
+    /* Segmented Theme Toggle */
+    .theme-segmented {
+      background: var(--inset-bg);
+      border: 1px solid var(--inset-border);
+      padding: 3px;
+      border-radius: 9999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      transition: background-color 0.35s var(--ease-apple), border-color 0.35s var(--ease-apple);
+    }
+    .theme-seg-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 11px;
+      border-radius: 9999px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--apple-muted);
+      transition: all 0.3s var(--ease-apple);
+    }
+    .theme-seg-btn.active {
+      background: var(--surface-bg);
+      color: var(--apple-ink);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+    }
+
+    /* Tactile Pill Buttons */
+    .apple-btn {
+      transition: transform 0.2s var(--ease-spring), background-color 0.25s var(--ease-apple), color 0.25s var(--ease-apple), box-shadow 0.25s var(--ease-apple);
+    }
+    .apple-btn:active {
+      transform: scale(0.97);
+    }
+
+    /* Staggered Entrance */
+    @keyframes fadeUp {
+      from {
+        opacity: 0;
+        transform: translateY(14px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .animate-enter {
+      animation: fadeUp 0.65s var(--ease-apple) both;
+    }
+    .delay-1 { animation-delay: 0.06s; }
+    .delay-2 { animation-delay: 0.12s; }
+    .delay-3 { animation-delay: 0.18s; }
+
+    /* Subtle 3D Flip/Pop on Bit Change */
+    @keyframes cellFlip {
+      0% { transform: perspective(240px) rotateX(0deg) scale(1); }
+      45% { transform: perspective(240px) rotateX(70deg) scale(1.08); }
+      100% { transform: perspective(240px) rotateX(0deg) scale(1); }
+    }
+    .animate-bit-flip {
+      animation: cellFlip 0.36s var(--ease-spring);
+    }
+
+    /* Gentle Shake on Fault Mismatch */
+    @keyframes errorShake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-3px); }
+      50% { transform: translateX(3px); }
+      75% { transform: translateX(-2px); }
+    }
+    .animate-error-shake {
+      animation: errorShake 0.34s var(--ease-apple) 2;
+    }
+
+    /* SVG Signal Flow Animation */
+    @keyframes dashFlowDown {
+      from { stroke-dashoffset: 28; }
+      to { stroke-dashoffset: 0; }
+    }
+    @keyframes dashFlowUp {
+      from { stroke-dashoffset: 0; }
+      to { stroke-dashoffset: 28; }
+    }
+    .bus-flow-write {
+      stroke-dasharray: 6 8;
+      animation: dashFlowDown 0.55s linear infinite;
+    }
+    .bus-flow-verify {
+      stroke-dasharray: 6 8;
+      animation: dashFlowUp 0.55s linear infinite;
+    }
+
+    /* macOS Style Range Slider */
+    input[type="range"].apple-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      background: var(--slider-track);
+      border-radius: 9999px;
+      outline: none;
+      transition: background-color 0.35s var(--ease-apple);
+    }
+    input[type="range"].apple-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      border: 1px solid rgba(29, 29, 31, 0.14);
+      box-shadow: 0 2px 6px rgba(29, 29, 31, 0.18);
+      cursor: pointer;
+      transition: transform 0.2s var(--ease-spring);
+    }
+    input[type="range"].apple-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+
+    /* Clean Subtle Scrollbar */
+    .apple-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .apple-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .apple-scroll::-webkit-scrollbar-thumb {
+      background: rgba(29, 29, 31, 0.16);
+      border-radius: 9999px;
+    }
+    .apple-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(29, 29, 31, 0.28);
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-10">
+
+  <!-- ==================== 0. STICKY TRANSLUCENT APPLE HEADER ==================== -->
+  <nav class="apple-sticky-nav sticky top-0 z-50 px-4 sm:px-6 lg:px-8 py-3 mb-6">
+    <div class="max-w-[1380px] mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="w-2.5 h-2.5 rounded-full bg-apple-blue shadow-[0_0_10px_rgba(0,122,255,0.6)]"></span>
+        <span class="text-sm sm:text-base font-bold tracking-[-0.02em] apple-text">ONU DRAM Simulator</span>
+        <span class="hidden sm:inline-block text-xs font-mono apple-muted">· memtester</span>
+      </div>
+
+      <div class="flex items-center gap-2.5 sm:gap-3">
+        <!-- Live Compact Pill -->
+        <div class="apple-surface rounded-full px-3 py-1.5 hidden md:flex items-center gap-2 text-[11px] font-medium apple-text">
+          <span class="w-1.5 h-1.5 rounded-full bg-apple-blue animate-pulse"></span>
+          <span class="font-mono">SoC 68°C</span>
+          <span class="apple-muted">·</span>
+          <span class="apple-muted">160 MB</span>
+        </div>
+
+        <!-- Apple Segmented Light / Dark Switcher -->
+        <div class="theme-segmented" role="group" aria-label="Theme Switcher">
+          <button id="theme-light-btn" class="theme-seg-btn active" type="button">
+            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"></path>
+            </svg>
+            <span>Light</span>
+          </button>
+          <button id="theme-dark-btn" class="theme-seg-btn" type="button">
+            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"></path>
+            </svg>
+            <span>Dark</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+
+    <!-- ==================== 1. APPLE HERO HEADER & TELEMETRY BAR ==================== -->
+    <header class="animate-enter space-y-5">
+      <div>
+        <div class="inline-flex items-center gap-2 text-xs font-semibold tracking-wide uppercase text-apple-blue mb-1.5">
+          Hardware Architecture · memtester Visualizer
+        </div>
+        <h1 class="text-3xl sm:text-4xl font-bold tracking-[-0.025em] apple-text">
+          ONU DRAM Logical Simulator
+        </h1>
+        <p class="text-sm sm:text-base apple-muted mt-1 max-w-2xl">
+          จำลองการทำงานของหน่วยความจำ DRAM ระดับ Logical (Address Bus, Data Bus และ 8×8 Cell Array) เชื่อมโยงตรงกับอัลกอริทึมตรวจสอบของ <span class="font-mono apple-text">memtester</span>
+        </p>
+      </div>
+
+      <!-- Clean Horizontal Telemetry Bar -->
+      <div class="apple-card p-3 sm:p-4 grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <div class="apple-inset px-3.5 py-2.5">
+          <div class="text-[11px] font-medium apple-muted">Current Phase</div>
+          <div id="tel-phase" class="font-mono text-sm font-semibold text-apple-blue mt-0.5">WRITE</div>
+        </div>
+        <div class="apple-inset px-3.5 py-2.5">
+          <div class="text-[11px] font-medium apple-muted">Target Address</div>
+          <div id="tel-addr" class="font-mono text-sm font-semibold apple-text mt-0.5">0x00</div>
+        </div>
+        <div class="apple-inset px-3.5 py-2.5">
+          <div class="text-[11px] font-medium apple-muted">Active Loop</div>
+          <div id="tel-loop" class="font-mono text-sm font-semibold apple-text mt-0.5">Loop 1 · Step 0</div>
+        </div>
+        <div id="tel-error-card" class="apple-inset px-3.5 py-2.5 transition-colors duration-300">
+          <div class="text-[11px] font-medium apple-muted">Errors</div>
+          <div id="tel-errors" class="font-mono text-sm font-bold apple-text mt-0.5">0</div>
+        </div>
+        <div class="apple-inset px-3.5 py-2.5 col-span-2 sm:col-span-1 flex flex-col justify-center">
+          <div class="text-[11px] font-medium apple-muted">Diagnostic Status</div>
+          <div id="tel-status" class="font-mono text-xs font-semibold text-apple-blue mt-0.5 flex items-center gap-1.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-apple-blue"></span>
+            HEALTHY
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- ==================== 2. MAIN WORKSPACE ==================== -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+
+      <!-- LEFT COLUMN: Interactive Controls (3 cols) -->
+      <aside class="xl:col-span-3 space-y-5 animate-enter delay-1">
+
+        <!-- Playback Controls -->
+        <section class="apple-card p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-apple-muted">Playback</h2>
+            <span id="sim-state-badge" class="font-mono text-[11px] font-medium text-apple-blue">RUNNING</span>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button id="btn-play" class="apple-btn apple-blue-active flex-1 py-2.5 px-4 rounded-full text-xs font-semibold hover:opacity-90 flex items-center justify-center gap-1.5">
+              <span id="play-icon">⏸</span>
+              <span id="play-label">Pause</span>
+            </button>
+            <button id="btn-step" class="apple-btn apple-inset-btn py-2.5 px-3.5 rounded-full text-xs font-medium border" title="Step Forward">
+              ⏭ Step
+            </button>
+            <button id="btn-reset" class="apple-btn apple-inset-btn py-2.5 px-3 rounded-full text-xs font-medium border" title="Reset">
+              ↺
+            </button>
+          </div>
+
+          <!-- macOS Speed Slider -->
+          <div class="pt-1 space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="apple-muted font-medium">Simulation Speed</span>
+              <span id="speed-label" class="font-mono apple-text font-semibold">Normal</span>
+            </div>
+            <input id="speed-slider" type="range" min="0" max="2" step="1" value="1" class="apple-slider" />
+            <div class="flex justify-between text-[10px] text-apple-muted font-medium">
+              <span>Slow</span>
+              <span>Normal</span>
+              <span>Fast</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Test Pattern Selector -->
+        <section class="apple-card p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-apple-muted">Test Pattern</h2>
+            <span class="text-[11px] text-apple-muted">18 modes</span>
+          </div>
+          <div id="pattern-list" class="grid grid-cols-2 xl:grid-cols-1 gap-1.5 max-h-[360px] overflow-y-auto apple-scroll pr-1">
+            <!-- Populated by JS -->
+          </div>
+        </section>
+
+        <!-- Fault Injection Selector -->
+        <section class="apple-card p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-apple-muted">Fault Injection</h2>
+            <span class="text-[11px] text-apple-muted">จำลองเสีย</span>
+          </div>
+          <div id="fault-list" class="space-y-1.5">
+            <!-- Populated by JS -->
+          </div>
+        </section>
+
+      </aside>
+
+      <!-- CENTER COLUMN: Interactive Logical Architecture Visualizer (6 cols) -->
+      <main class="xl:col-span-6 space-y-5 animate-enter delay-2">
+        <section class="apple-card p-5 sm:p-6 space-y-4">
+
+          <!-- 1. CPU / Memory Controller -->
+          <div class="apple-inset p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div class="flex items-center gap-2">
+                <div class="w-2.5 h-2.5 rounded-full bg-apple-blue"></div>
+                <h3 class="text-xs font-semibold uppercase tracking-wider apple-text">CPU / Memory Controller</h3>
+              </div>
+              <div class="flex items-center gap-2">
+                <span id="ctrl-mask" class="font-mono text-[11px] px-2.5 py-0.5 rounded-full apple-surface apple-text">Mask: 0xFF</span>
+                <span id="ctrl-op" class="font-mono text-[11px] font-semibold px-2.5 py-0.5 rounded-full apple-blue-active">WRITE</span>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2.5 text-center">
+              <div class="apple-surface rounded-xl p-2.5">
+                <div class="text-[10px] font-medium apple-muted">Address</div>
+                <div id="ctrl-addr" class="font-mono text-sm font-bold text-apple-blue mt-0.5">0x00</div>
+              </div>
+              <div class="apple-surface rounded-xl p-2.5">
+                <div class="text-[10px] font-medium apple-muted">Expected</div>
+                <div id="ctrl-expected" class="font-mono text-sm font-bold apple-text mt-0.5">0xAA</div>
+              </div>
+              <div class="apple-surface rounded-xl p-2.5">
+                <div class="text-[10px] font-medium apple-muted">Binary</div>
+                <div id="ctrl-binary" class="font-mono text-xs sm:text-sm font-semibold apple-text mt-0.5">10101010</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Animated SVG Signal Flow Connector -->
+          <div class="relative h-9 flex items-center justify-center -my-1">
+            <svg class="w-full h-full" viewBox="0 0 400 36" preserveAspectRatio="none">
+              <!-- Address Bus Path -->
+              <line x1="70" y1="2" x2="70" y2="34" stroke="var(--bus-track)" stroke-width="2" />
+              <line id="svg-addr-flow" x1="70" y1="2" x2="70" y2="34" stroke="#007AFF" stroke-width="2.5" stroke-linecap="round" class="bus-flow-write" />
+              <!-- Data Bus Paths -->
+              <line x1="250" y1="2" x2="250" y2="34" stroke="var(--bus-track)" stroke-width="2" />
+              <line id="svg-data-flow" x1="250" y1="2" x2="250" y2="34" stroke="#007AFF" stroke-width="2.5" stroke-linecap="round" class="bus-flow-write" />
+            </svg>
+            <div class="absolute inset-0 flex items-center justify-around pointer-events-none text-[10px] font-mono font-medium">
+              <span class="apple-surface px-2.5 py-0.5 rounded-full apple-text">Address Bus</span>
+              <span class="apple-surface px-2.5 py-0.5 rounded-full text-apple-blue">Data Bus (D7–D0)</span>
+            </div>
+          </div>
+
+          <!-- 2. Data Bus (D7 - D0) -->
+          <div class="apple-inset p-3.5">
+            <div class="flex items-center justify-between mb-2.5">
+              <span class="text-xs font-semibold apple-text">Data Bus Lines</span>
+              <span id="bus-short-badge" class="hidden font-mono text-[10px] font-semibold px-2.5 py-0.5 rounded-full apple-error-text" style="background: var(--error-bg);">
+                SHORT: D2 ↔ D3
+              </span>
+            </div>
+            <div id="data-bus-lines" class="grid grid-cols-8 gap-1.5 sm:gap-2">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <!-- 3. 8x8 Logical DRAM Cell Array -->
+          <div class="apple-inset p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <h3 class="text-xs font-semibold uppercase tracking-wider apple-text">8×8 Logical DRAM Cell Array</h3>
+                <p class="text-[11px] apple-muted mt-0.5">คลิกที่เซลล์ใดก็ได้เพื่อตรวจสอบใน Cell Inspector</p>
+              </div>
+              <div class="flex items-center gap-3 text-[11px] apple-muted">
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-apple-blue"></span>1</span>
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full apple-surface"></span>0</span>
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-apple-red"></span>Error</span>
+              </div>
+            </div>
+
+            <!-- Column Labels -->
+            <div class="grid grid-cols-[74px_1fr] sm:grid-cols-[88px_1fr] gap-2 mb-1.5 items-center">
+              <div class="text-[10px] font-mono font-medium text-apple-muted text-center">ROW</div>
+              <div class="grid grid-cols-8 gap-1.5 text-center text-[10px] font-mono font-medium text-apple-muted">
+                <div>B7</div><div>B6</div><div>B5</div><div>B4</div>
+                <div>B3</div><div>B2</div><div>B1</div><div>B0</div>
+              </div>
+            </div>
+
+            <!-- 8x8 Rows -->
+            <div id="dram-grid" class="space-y-1.5">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <!-- 4. Cell Inspector -->
+          <div class="apple-inset p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div id="insp-coord" class="w-10 h-10 rounded-xl apple-surface flex items-center justify-center font-mono text-xs font-bold apple-text shrink-0">0x00</div>
+              <div>
+                <div class="text-xs font-semibold apple-text">
+                  Cell Inspector <span id="insp-bit" class="font-mono text-apple-blue ml-1">Bit 7</span>
+                </div>
+                <div id="insp-desc" class="text-[11px] apple-muted mt-0.5">คลิกเซลล์บนตาราง DRAM เพื่อตรวจสอบค่า Expected และ Actual</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 font-mono text-xs shrink-0">
+              <div class="apple-surface px-2.5 py-1.5 rounded-xl text-center min-w-[54px]">
+                <div class="text-[9px] apple-muted uppercase">Exp</div>
+                <div id="insp-exp" class="font-bold apple-text">-</div>
+              </div>
+              <div class="apple-surface px-2.5 py-1.5 rounded-xl text-center min-w-[54px]">
+                <div class="text-[9px] apple-muted uppercase">Act</div>
+                <div id="insp-act" class="font-bold text-apple-blue">-</div>
+              </div>
+              <div class="apple-surface px-2.5 py-1.5 rounded-xl text-center min-w-[68px]">
+                <div class="text-[9px] apple-muted uppercase">Status</div>
+                <div id="insp-status" class="font-bold apple-text">OK</div>
+              </div>
+            </div>
+          </div>
+
+        </section>
+      </main>
+
+      <!-- RIGHT COLUMN: Logical Mapping & Live Verify Log (3 cols) -->
+      <aside class="xl:col-span-3 space-y-5 animate-enter delay-3">
+
+        <!-- Logical Mapping & Diagnostic Card -->
+        <section class="apple-card p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-apple-muted">Logical Mapping</h2>
+            <span id="insight-badge" class="font-mono text-[11px] font-semibold text-apple-blue">Checkerboard</span>
+          </div>
+
+          <div class="space-y-3 text-xs leading-relaxed">
+            <div class="apple-inset p-3.5">
+              <div class="text-[10px] font-semibold uppercase tracking-wider apple-muted mb-1">Target Component</div>
+              <div id="insight-target" class="font-semibold apple-text text-[13px]"></div>
+            </div>
+
+            <div class="apple-inset p-3.5">
+              <div class="text-[10px] font-semibold uppercase tracking-wider apple-muted mb-1">How It Works</div>
+              <p id="insight-how" class="apple-text opacity-85"></p>
+            </div>
+
+            <div class="apple-inset p-3.5">
+              <div class="text-[10px] font-semibold uppercase tracking-wider text-apple-blue mb-1">Hardware Fault Caught</div>
+              <p id="insight-defect" class="apple-text opacity-85"></p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Compact Live Verify Log -->
+        <section class="apple-card p-5 flex flex-col h-[320px]">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-apple-muted">Verify Log</h2>
+            <button id="btn-clear-log" class="text-[11px] font-medium text-apple-blue hover:underline">Clear</button>
+          </div>
+          <div id="event-log" class="apple-inset p-3 flex-1 overflow-y-auto apple-scroll font-mono text-[11px] space-y-1.5">
+            <!-- Populated by JS -->
+          </div>
+        </section>
+
+      </aside>
+
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. TEST PATTERNS (ALL 18 MEMTESTER USE CASES) & FAULT MODES
+    // =========================================================================
+    const PATTERNS = [
+      {
+        id: 'stuck_address',
+        name: 'Stuck Address',
+        short: 'เช็กแอดเดรสค้าง / Aliasing',
+        target: 'Address Bus & Row Decoder',
+        how: 'เขียนค่าตำแหน่งแอดเดรสของตัวเองลงในแต่ละแถว แล้วอ่านกลับมาตรวจว่าข้อมูลไม่ถูกเขียนทับข้ามแถว',
+        defect: 'ขา Address Bus หลวมหรือช็อต ทำให้สั่งเขียนช่อง A แต่ข้อมูลเด้งไปทับช่อง B (Address Aliasing)'
+      },
+      {
+        id: 'random_value',
+        name: 'Random Value',
+        short: 'สุ่มชุดข้อมูลเทียบความถูกต้อง',
+        target: 'General Cell Integrity & Read/Write Path',
+        how: 'สุ่มสร้างชุดข้อมูลที่ไม่มีรูปแบบตายตัวเขียนลง RAM แล้วอ่านกลับมาเทียบทุกบิต',
+        defect: 'ความผิดพลาดพื้นฐานทั่วไปของเซลล์หน่วยความจำและการอ่าน/เขียนข้อมูลแบบสุ่ม'
+      },
+      {
+        id: 'compare_xor',
+        name: 'Compare XOR',
+        short: 'คำนวณตรรกะ XOR ร่วมกับ CPU',
+        target: 'End-to-End CPU–RAM Pipeline',
+        how: 'นำข้อมูลตั้งต้นมาทำตรรกะ XOR กับค่าสุ่ม (0x5A) แล้วเขียนกลับลง RAM จากนั้นอ่านมาเทียบกับผลลัพธ์จาก CPU',
+        defect: 'บิตที่พลิกกลับผิดปกติเมื่อมีการสลับสถานะข้อมูลระหว่างการรับ-ส่งกับ CPU'
+      },
+      {
+        id: 'compare_sub',
+        name: 'Compare SUB',
+        short: 'คำนวณลบ (Subtract) เทียบค่า',
+        target: 'CPU–RAM Pipeline & Data Bus',
+        how: 'นำค่าสุ่มมาลบออกจากข้อมูลใน RAM แล้วเทียบผลลัพธ์ความถูกต้องทุกตำแหน่ง',
+        defect: 'ความผิดพลาดของการยืมบิต (Borrow) และความไม่เสถียรของเส้นทางบัสข้อมูล'
+      },
+      {
+        id: 'compare_mul',
+        name: 'Compare MUL',
+        short: 'คำนวณคูณ (Multiply) เค้น Timing',
+        target: 'DDR Timing & Power Delivery',
+        how: 'นำค่าสุ่มมาคูณกับข้อมูลใน RAM เพื่อสร้างรูปแบบบิตที่กระจายตัวสูงและเปลี่ยนแปลงรวดเร็ว',
+        defect: 'ความไม่เสถียรของไฟเลี้ยง DRAM หรือค่า DDR Timing ที่จูนไว้ไม่รองรับโหลดหนัก'
+      },
+      {
+        id: 'compare_div',
+        name: 'Compare DIV',
+        short: 'คำนวณหาร (Divide) ตรวจข้อมูล',
+        target: 'CPU–RAM Pipeline (Complex Ops)',
+        how: 'นำค่าสุ่มมาหารข้อมูลใน RAM แล้วตรวจสอบความถูกต้องของผลลัพธ์ที่บันทึกกลับลงไป',
+        defect: 'ข้อมูลเพี้ยนขณะ CPU ประมวลผลคำสั่งที่ซับซ้อนและเข้าถึงหน่วยความจำต่อเนื่อง'
+      },
+      {
+        id: 'compare_or',
+        name: 'Compare OR',
+        short: 'ตรรกะ OR ดักบิตค้างที่ 0',
+        target: 'Memory Cell Transition (0 → 1)',
+        how: 'นำค่า Mask (0x3C) มาทำตรรกะ OR เพื่อบังคับให้บิตที่กำหนดเปลี่ยนสถานะเป็น 1',
+        defect: 'บิตที่ควรเปลี่ยนเป็น 1 แต่ค้างอยู่ที่ 0 (Stuck-at-0)'
+      },
+      {
+        id: 'compare_and',
+        name: 'Compare AND',
+        short: 'ตรรกะ AND ดักบิตค้างที่ 1',
+        target: 'Memory Cell Transition (1 → 0)',
+        how: 'นำค่า Mask (0xC3) มาทำตรรกะ AND เพื่อบังคับให้บิตที่กำหนดเปลี่ยนสถานะเป็น 0',
+        defect: 'บิตที่ควรเปลี่ยนเป็น 0 แต่ค้างอยู่ที่ 1 (Stuck-at-1)'
+      },
+      {
+        id: 'seq_increment',
+        name: 'Sequential Increment',
+        short: 'บวกค่าเพิ่มทีละ 1 ต่อเนื่อง',
+        target: 'Continuous Write & Carry Path',
+        how: 'เขียนและบวกค่าเพิ่มทีละ 1 ต่อเนื่องไปเรื่อยๆ ในทุกช่องหน่วยความจำ',
+        defect: 'ความผิดพลาดของการทดบิต (Carry) และการเขียนข้อมูลต่อเนื่องความเร็วสูง'
+      },
+      {
+        id: 'solid_bits',
+        name: 'Solid Bits',
+        short: '1 ล้วนสลับ 0 ล้วน',
+        target: 'Power Delivery & All Cells',
+        how: 'เขียนบิต 1 ล้วน (0xFF) สลับกับ 0 ล้วน (0x00) เต็มทุกเซลล์ เพื่อดึงกระแสไฟสูงสุดและต่ำสุดพร้อมกัน',
+        defect: 'เซลล์ค้างถาวร (Stuck-at-0/1) และอาการไฟเลี้ยง DRAM ตก (Voltage Droop) เมื่อโหลดเปลี่ยนเร็ว'
+      },
+      {
+        id: 'block_sequential',
+        name: 'Block Sequential',
+        short: 'เขียนค่าเดิมซ้ำทั้งบล็อก (0–255)',
+        target: 'Sustained Data Bus Stability',
+        how: 'เขียนค่าตัวเลขเดียวกันลงไปเต็มทั้งบล็อกในแต่ละรอบ แล้วค่อยเปลี่ยนเป็นค่าถัดไป',
+        defect: 'ความผิดพลาดของบัสข้อมูลเมื่อต้องส่งแรงดันไฟฟ้าค่าเดิมซ้ำๆ ต่อเนื่อง'
+      },
+      {
+        id: 'checkerboard',
+        name: 'Checkerboard',
+        short: '10101010 / 01010101',
+        target: 'Memory Cell Array (Crosstalk)',
+        how: 'เขียนบิตสลับกันเหมือนตารางหมากรุก (0xAA สลับ 0x55) เพื่อสร้างความต่างศักย์สูงสุดระหว่างเซลล์ที่อยู่ติดกัน',
+        defect: 'สัญญาณรบกวนข้ามเซลล์ (Crosstalk) หรือประจุรั่วไหลระหว่างเซลล์ข้างเคียงเมื่ออุณหภูมิ SoC สูง'
+      },
+      {
+        id: 'bit_spread',
+        name: 'Bit Spread',
+        short: 'เว้นระยะบิตแล้วเลื่อนตำแหน่ง',
+        target: 'Wide-Area Interference & Refresh',
+        how: 'เขียนรูปแบบบิตที่เว้นระยะห่างเฉพาะเจาะจงแล้วเลื่อนตำแหน่งไปเรื่อยๆ พร้อมสลับขั้วในรอบถัดไป',
+        defect: 'สัญญาณรบกวนในวงกว้างและปัญหาการรีเฟรชประจุ (DRAM Refresh Rate)'
+      },
+      {
+        id: 'bit_flip',
+        name: 'Bit Flip',
+        short: 'พลิกบิต 0↔1 เร็วๆ',
+        target: 'DRAM Capacitors & Timing',
+        how: 'เขียนรูปแบบบิตแล้วพลิกกลับด้าน (Invert 0↔1) ซ้ำๆ อย่างรวดเร็วเพื่อเค้นการสลับแรงดันไฟฟ้า',
+        defect: 'ค่า DDR Timing ใน Bootloader จูนไม่ตรงกับชิป RAM ล็อตใหม่ หรือตัวเก็บประจุเสื่อม'
+      },
+      {
+        id: 'walking_ones',
+        name: 'Walking Ones',
+        short: 'เลื่อนบิต 1 ทีละเส้น',
+        target: 'Data Bus (D0–D7) & Sense Amps',
+        how: 'เขียนบิต 0 ทั้งหมด ยกเว้นบิต 1 เพียงตัวเดียวที่เลื่อนตำแหน่งไปทีละเส้น (00000001 → 00000010 → ...)',
+        defect: 'สาย Data Bus บน PCB ลัดวงจรติดกัน (Short) หรือเซลล์ที่ไม่สามารถชาร์จประจุเป็น 1 ได้'
+      },
+      {
+        id: 'walking_zeroes',
+        name: 'Walking Zeroes',
+        short: 'เลื่อนบิต 0 ทีละเส้น',
+        target: 'Data Bus (D0–D7) & Discharge',
+        how: 'เขียนบิต 1 ทั้งหมด ยกเว้นบิต 0 เพียงตัวเดียวที่เลื่อนตำแหน่งไปทีละเส้น (11111110 → 11111101 → ...)',
+        defect: 'บิตที่ค้างเป็น 1 ถาวร (Stuck-at-1) หรือโดนบิตรอบข้างดึงแรงดันจนเปลี่ยนเป็น 0 ไม่ได้'
+      },
+      {
+        id: '8bit_writes',
+        name: '8-bit Writes',
+        short: 'เขียนทีละ 8 บิต (Byte Mask)',
+        target: 'Memory Controller & Byte Masking',
+        how: 'เขียนข้อมูลทีละ 8 บิต (1 Byte) ด้วยโหมด Byte Masking เพื่อตรวจว่าไม่เขียนทับไบต์ข้างเคียง',
+        defect: 'ระบบ Byte-Masking (DQM) ผิดพลาด ทำให้การแก้ข้อมูลขนาดเล็กไปทำลายข้อมูลช่องข้างๆ'
+      },
+      {
+        id: '16bit_writes',
+        name: '16-bit Writes',
+        short: 'เขียนทีละ 16 บิต (Half-word)',
+        target: 'Memory Controller & Half-word Alignment',
+        how: 'เขียนข้อมูลจับคู่ทีละ 16 บิต (2 Bytes ต่อเนื่อง) เพื่อตรวจสอบการจัดเรียงข้อมูลระดับ Half-word',
+        defect: 'ปัญหา Half-word Alignment หรือความผิดพลาดของ Memory Controller ขณะเขียนข้อมูลขนาด 16 บิต'
+      }
+    ];
+
+    const FAULTS = [
+      { id: 'none', name: 'ปกติ (No Fault)', desc: 'ฮาร์ดแวร์สมบูรณ์ ไม่มี Error' },
+      { id: 'stuck_bit', name: 'เซลล์ค้าง (Stuck Bit @ 0x03 B4)', desc: '0x03 Bit 4 ค้างเป็น 1 ถาวร' },
+      { id: 'addr_alias', name: 'แอดเดรสชนกัน (0x05 → 0x01)', desc: 'สั่งเขียน 0x05 แต่ไปทับ 0x01' },
+      { id: 'crosstalk', name: 'สัญญาณกวน (Crosstalk)', desc: '0x04 Bit 3 เพี้ยนบน Checkerboard' },
+      { id: 'bus_short', name: 'บัสช็อต (Data Bus D2–D3)', desc: 'เส้น D2 & D3 ลัดวงจรติดกัน' }
+    ];
+
+    const SPEED_MAP = [
+      { label: 'Slow', ms: 1050 },
+      { label: 'Normal', ms: 520 },
+      { label: 'Fast', ms: 190 }
+    ];
+
+    // =========================================================================
+    // 2. SIMULATOR STATE
+    // =========================================================================
+    const state = {
+      patternId: 'checkerboard',
+      faultId: 'none',
+      running: true,
+      speedIdx: 1,
+      timer: null,
+      phase: 'WRITE', // 'WRITE' | 'VERIFY'
+      row: 0,
+      stepCount: 0,
+      loopCount: 1,
+      subCycle: 0,
+      errors: 0,
+      physicalMem: new Array(8).fill(0),
+      prevPhysicalMem: new Array(8).fill(0),
+      expectedMem: new Array(8).fill(0),
+      errorCells: new Set(),
+      activeBusByte: 0,
+      activeByteMask: 0xFF,
+      selectedCell: { row: 0, bit: 7 },
+    };
+
+    const toHex = (n) => '0x' + (n & 0xFF).toString(16).toUpperCase().padStart(2, '0');
+    const toBin = (n) => (n & 0xFF).toString(2).padStart(8, '0');
+
+    // =========================================================================
+    // 3. PATTERN & FAULT LOGIC
+    // =========================================================================
+    function getExpectedByte(patternId, row, subCycle) {
+      switch (patternId) {
+        case 'stuck_address': {
+          const val = (row << 4) | row;
+          return (subCycle % 2 === 0) ? val : (~val & 0xFF);
+        }
+        case 'random_value':
+          return (((row * 73 + subCycle * 151 + 0x5D) ^ (subCycle * 29)) & 0xFF);
+        case 'compare_xor':
+          return ((((row * 33 + 0x12 + subCycle * 17) & 0xFF) ^ 0x5A) & 0xFF);
+        case 'compare_sub':
+          return ((((row * 29 + 0xA0 + subCycle * 13) & 0xFF) - 0x27) & 0xFF);
+        case 'compare_mul':
+          return ((((row * 11 + 0x05 + subCycle * 3) & 0xFF) * 7) & 0xFF);
+        case 'compare_div':
+          return (Math.floor(((row * 31 + 0x24 + subCycle * 19) & 0xFF) / 3) & 0xFF);
+        case 'compare_or':
+          return ((((row * 17 + subCycle * 9) & 0xFF) | 0x3C) & 0xFF);
+        case 'compare_and':
+          return ((((row * 37 + 0x81 + subCycle * 11) & 0xFF) & 0xC3) & 0xFF);
+        case 'seq_increment':
+          return ((subCycle * 8 + row) & 0xFF);
+        case 'solid_bits':
+          return (subCycle % 2 === 0) ? 0xFF : 0x00;
+        case 'block_sequential':
+          return ((subCycle * 17 + 0x11) & 0xFF);
+        case 'checkerboard':
+          return ((row + subCycle) % 2 === 0) ? 0xAA : 0x55;
+        case 'bit_spread': {
+          const shift = (row + subCycle) % 8;
+          const spread = ((0x88 << shift) | (0x88 >>> (8 - shift))) & 0xFF;
+          return (subCycle % 2 === 0) ? spread : (~spread & 0xFF);
+        }
+        case 'bit_flip':
+          return (subCycle % 2 === 0) ? 0xCC : 0x33;
+        case 'walking_ones':
+          return (1 << ((row + subCycle) % 8)) & 0xFF;
+        case 'walking_zeroes':
+          return (~(1 << ((row + subCycle) % 8))) & 0xFF;
+        case '8bit_writes':
+          return ((row * 0x11 + (subCycle % 2 === 0 ? 0x05 : 0xA0)) & 0xFF);
+        case '16bit_writes': {
+          const pairIdx = Math.floor(row / 2);
+          const word = ((pairIdx * 0x1234 + subCycle * 0x0505 + 0xA55A) & 0xFFFF);
+          return (row % 2 === 0) ? ((word >> 8) & 0xFF) : (word & 0xFF);
+        }
+        default:
+          return 0xAA;
+      }
+    }
+
+    function applyWriteFaults(targetRow, byteVal) {
+      let actualRow = targetRow;
+      let val = byteVal & 0xFF;
+
+      if (state.faultId === 'addr_alias' && targetRow === 5) actualRow = 1;
+
+      if (state.faultId === 'bus_short') {
+        const d2 = (val >> 2) & 1;
+        const d3 = (val >> 3) & 1;
+        if (d2 !== d3) val |= (1 << 2) | (1 << 3);
+      }
+
+      if (state.faultId === 'crosstalk' && state.patternId === 'checkerboard' && actualRow === 4) {
+        val ^= (1 << 3);
+      }
+
+      state.physicalMem[actualRow] = val;
+
+      if (state.faultId === 'stuck_bit') {
+        state.physicalMem[3] |= (1 << 4);
+      }
+      return val;
+    }
+
+    function readPhysicalByte(row) {
+      let val = state.physicalMem[row] & 0xFF;
+      if (state.faultId === 'stuck_bit' && row === 3) val |= (1 << 4);
+      if (state.faultId === 'bus_short') {
+        const d2 = (val >> 2) & 1;
+        const d3 = (val >> 3) & 1;
+        if (d2 !== d3) val |= (1 << 2) | (1 << 3);
+      }
+      return val;
+    }
+
+    function appendLog(type, msg) {
+      const log = document.getElementById('event-log');
+      const div = document.createElement('div');
+      let cls = 'apple-text opacity-80';
+      if (type === 'ERR') cls = 'apple-error-text font-semibold';
+      else if (type === 'WR') cls = 'text-apple-blue';
+      else if (type === 'OK') cls = 'apple-text';
+      else if (type === 'INFO') cls = 'apple-muted';
+
+      div.className = `${cls} leading-snug break-words`;
+      div.textContent = `[${type}] ${msg}`;
+      log.appendChild(div);
+      while (log.children.length > 50) log.removeChild(log.firstChild);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    // =========================================================================
+    // 4. SIMULATION ENGINE
+    // =========================================================================
+    function stepSimulation() {
+      state.prevPhysicalMem = [...state.physicalMem];
+      state.stepCount++;
+      const row = state.row;
+
+      if (state.phase === 'WRITE') {
+        const expVal = getExpectedByte(state.patternId, row, state.subCycle);
+        if (state.patternId === '8bit_writes') {
+          state.activeByteMask = (state.subCycle % 2 === 0) ? 0x0F : 0xF0;
+        } else if (state.patternId === '16bit_writes') {
+          state.activeByteMask = 0xFFFF;
+        } else {
+          state.activeByteMask = 0xFF;
+        }
+
+        state.expectedMem[row] = expVal;
+        const busVal = applyWriteFaults(row, expVal);
+        state.activeBusByte = busVal;
+
+        appendLog('WR', `${toHex(row)} ← ${toHex(expVal)} (${toBin(expVal)})`);
+
+        state.row++;
+        if (state.row >= 8) {
+          state.row = 0;
+          state.phase = 'VERIFY';
+        }
+      } else {
+        const expVal = state.expectedMem[row];
+        const actVal = readPhysicalByte(row);
+        state.activeBusByte = actVal;
+        state.activeByteMask = 0xFF;
+
+        for (let b = 0; b < 8; b++) state.errorCells.delete(`${row}-${b}`);
+
+        if (actVal !== expVal) {
+          state.errors++;
+          for (let b = 0; b < 8; b++) {
+            if (((actVal >> b) & 1) !== ((expVal >> b) & 1)) {
+              state.errorCells.add(`${row}-${b}`);
+            }
+          }
+          appendLog('ERR', `${toHex(row)} Exp ${toBin(expVal)} ≠ Act ${toBin(actVal)}`);
+        } else {
+          appendLog('OK', `${toHex(row)} Verified (${toHex(actVal)})`);
+        }
+
+        state.row++;
+        if (state.row >= 8) {
+          state.row = 0;
+          state.phase = 'WRITE';
+          state.subCycle++;
+          if (state.subCycle % 2 === 0) state.loopCount++;
+        }
+      }
+
+      renderAll();
+    }
+
+    // =========================================================================
+    // 5. RENDERING
+    // =========================================================================
+    function renderControls() {
+      const pList = document.getElementById('pattern-list');
+      pList.innerHTML = PATTERNS.map(p => {
+        const active = p.id === state.patternId;
+        return `
+          <button data-pattern="${p.id}" class="pattern-btn apple-btn w-full text-left px-3.5 py-2.5 rounded-2xl border ${
+            active
+              ? 'apple-blue-active'
+              : 'apple-inset-btn'
+          }">
+            <div class="text-xs font-semibold">${p.name}</div>
+            <div class="text-[10px] mt-0.5 truncate ${active ? 'text-white/80' : 'apple-muted'}">${p.short}</div>
+          </button>
+        `;
+      }).join('');
+
+      document.querySelectorAll('.pattern-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.patternId = btn.dataset.pattern;
+          resetSimulation(true);
+        });
+      });
+
+      const fList = document.getElementById('fault-list');
+      fList.innerHTML = FAULTS.map(f => {
+        const active = f.id === state.faultId;
+        const isFault = f.id !== 'none';
+        let cls = 'apple-inset-btn';
+        let style = '';
+        if (active && isFault) {
+          cls = 'apple-error-text border-apple-red/40';
+          style = 'background: var(--error-bg);';
+        } else if (active && !isFault) {
+          cls = 'apple-surface apple-text font-semibold shadow-sm';
+        }
+
+        return `
+          <button data-fault="${f.id}" style="${style}" class="fault-btn apple-btn w-full text-left px-3.5 py-2.5 rounded-2xl border ${cls}">
+            <div class="text-xs font-semibold">${f.name}</div>
+            <div class="text-[10px] mt-0.5 ${active && isFault ? 'opacity-80' : 'apple-muted'}">${f.desc}</div>
+          </button>
+        `;
+      }).join('');
+
+      document.querySelectorAll('.fault-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.faultId = btn.dataset.fault;
+          appendLog('INFO', `Fault → ${FAULTS.find(x => x.id === state.faultId).name}`);
+          renderControls();
+          renderDataBus();
+        });
+      });
+    }
+
+    function renderTelemetry() {
+      const displayRow = state.row;
+      const expVal = state.expectedMem[displayRow];
+
+      // Top telemetry bar
+      const telPhase = document.getElementById('tel-phase');
+      telPhase.textContent = state.phase;
+      telPhase.className = `font-mono text-sm font-semibold mt-0.5 ${
+        state.phase === 'WRITE' ? 'text-apple-blue' : 'apple-text'
+      }`;
+
+      document.getElementById('tel-addr').textContent = toHex(displayRow);
+      document.getElementById('tel-loop').textContent = `Loop ${state.loopCount} · Step ${state.stepCount}`;
+
+      const errEl = document.getElementById('tel-errors');
+      const errCard = document.getElementById('tel-error-card');
+      const statusEl = document.getElementById('tel-status');
+      errEl.textContent = state.errors;
+
+      if (state.errors > 0) {
+        errEl.className = 'font-mono text-sm font-bold apple-error-text mt-0.5';
+        errCard.style.background = 'var(--error-bg)';
+        statusEl.className = 'font-mono text-xs font-semibold apple-error-text mt-0.5 flex items-center gap-1.5';
+        statusEl.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-apple-red animate-pulse"></span>FAULT DETECTED';
+      } else {
+        errEl.className = 'font-mono text-sm font-bold apple-text mt-0.5';
+        errCard.style.background = '';
+        statusEl.className = 'font-mono text-xs font-semibold text-apple-blue mt-0.5 flex items-center gap-1.5';
+        statusEl.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-apple-blue"></span>HEALTHY';
+      }
+
+      // CPU / Memory Controller panel
+      document.getElementById('ctrl-addr').textContent = toHex(displayRow);
+      document.getElementById('ctrl-expected').textContent = toHex(expVal);
+      document.getElementById('ctrl-binary').textContent = toBin(expVal);
+      document.getElementById('ctrl-mask').textContent = state.activeByteMask === 0xFFFF
+        ? 'Mask: 16-bit (2B)'
+        : (state.patternId === '8bit_writes' ? `8-bit Mask: ${toHex(state.activeByteMask)}` : `Mask: ${toHex(state.activeByteMask)}`);
+
+      const opBadge = document.getElementById('ctrl-op');
+      opBadge.textContent = state.phase;
+      opBadge.className = state.phase === 'WRITE'
+        ? 'font-mono text-[11px] font-semibold px-2.5 py-0.5 rounded-full apple-blue-active'
+        : 'font-mono text-[11px] font-semibold px-2.5 py-0.5 rounded-full apple-surface apple-text';
+
+      // SVG bus signal direction
+      const addrFlow = document.getElementById('svg-addr-flow');
+      const dataFlow = document.getElementById('svg-data-flow');
+      const flowClass = state.running
+        ? (state.phase === 'WRITE' ? 'bus-flow-write' : 'bus-flow-verify')
+        : '';
+      addrFlow.setAttribute('class', flowClass);
+      dataFlow.setAttribute('class', flowClass);
+    }
+
+    function renderDataBus() {
+      const busEl = document.getElementById('data-bus-lines');
+      const shortBadge = document.getElementById('bus-short-badge');
+      const isBusShort = state.faultId === 'bus_short';
+      shortBadge.classList.toggle('hidden', !isBusShort);
+
+      let html = '';
+      for (let b = 7; b >= 0; b--) {
+        const bitVal = (state.activeBusByte >> b) & 1;
+        const isShortLine = isBusShort && (b === 2 || b === 3);
+        let boxCls = bitVal === 1
+          ? 'apple-blue-active'
+          : 'apple-surface apple-muted';
+        let style = '';
+
+        if (isShortLine) {
+          boxCls = 'apple-error-text border-apple-red/50 font-bold';
+          style = 'background: var(--error-bg);';
+        }
+
+        html += `
+          <div style="${style}" class="rounded-xl border py-2 text-center transition-all duration-200 ${boxCls}">
+            <div class="text-[9px] font-mono opacity-75">D${b}</div>
+            <div class="font-mono text-xs font-bold mt-0.5">${bitVal}</div>
+          </div>
+        `;
+      }
+      busEl.innerHTML = html;
+    }
+
+    function renderDramGrid() {
+      const gridEl = document.getElementById('dram-grid');
+      const activeRow = (state.row + 7) % 8; // Most recently accessed row
+      let html = '';
+
+      for (let r = 0; r < 8; r++) {
+        const byteVal = state.physicalMem[r];
+        const prevByte = state.prevPhysicalMem[r];
+        const isRowActive = r === activeRow && state.stepCount > 0;
+        const isAliasRow = state.faultId === 'addr_alias' && (r === 1 || r === 5);
+
+        let rowBadgeCls = isRowActive
+          ? 'apple-blue-active'
+          : 'apple-surface apple-text';
+        if (isAliasRow && !isRowActive) {
+          rowBadgeCls = 'apple-error-text border-apple-red/40';
+        }
+
+        html += `
+          <div class="grid grid-cols-[74px_1fr] sm:grid-cols-[88px_1fr] gap-2 items-center">
+            <div class="font-mono text-[11px] font-semibold px-2 py-2 rounded-xl border text-center transition-colors duration-200 ${rowBadgeCls}">
+              ${toHex(r)}
+            </div>
+            <div class="grid grid-cols-8 gap-1.5">
+        `;
+
+        for (let b = 7; b >= 0; b--) {
+          const val = (byteVal >> b) & 1;
+          const prevVal = (prevByte >> b) & 1;
+          const changed = state.stepCount > 0 && val !== prevVal;
+          const isErr = state.errorCells.has(`${r}-${b}`);
+          const isSelected = state.selectedCell.row === r && state.selectedCell.bit === b;
+
+          let cellCls = val === 1
+            ? 'apple-blue-active'
+            : 'apple-surface apple-muted';
+          let cellStyle = '';
+          let animCls = '';
+
+          if (isErr) {
+            cellCls = 'bg-apple-red text-white border-apple-red font-bold shadow-sm';
+            animCls = 'animate-error-shake';
+          } else if (changed) {
+            animCls = 'animate-bit-flip';
+          }
+
+          const ringCls = isSelected ? 'ring-2 ring-apple-blue ring-offset-1 ring-offset-transparent' : '';
+
+          html += `
+            <button type="button" data-row="${r}" data-bit="${b}" style="${cellStyle}"
+              class="dram-cell apple-btn h-9 sm:h-10 rounded-xl border font-mono text-xs sm:text-sm font-semibold flex items-center justify-center ${cellCls} ${animCls} ${ringCls}">
+              ${val}
+            </button>
+          `;
+        }
+
+        html += `</div></div>`;
+      }
+
+      gridEl.innerHTML = html;
+
+      document.querySelectorAll('.dram-cell').forEach(cell => {
+        cell.addEventListener('click', () => {
+          state.selectedCell = {
+            row: parseInt(cell.dataset.row, 10),
+            bit: parseInt(cell.dataset.bit, 10)
+          };
+          renderDramGrid();
+          renderInspector();
+        });
+      });
+    }
+
+    function renderInspector() {
+      const { row, bit } = state.selectedCell;
+      const expBit = (state.expectedMem[row] >> bit) & 1;
+      const actBit = (readPhysicalByte(row) >> bit) & 1;
+      const isErr = state.errorCells.has(`${row}-${bit}`);
+
+      document.getElementById('insp-coord').textContent = toHex(row);
+      document.getElementById('insp-bit').textContent = `Bit ${bit}`;
+      document.getElementById('insp-exp').textContent = expBit;
+      document.getElementById('insp-act').textContent = actBit;
+
+      const statusEl = document.getElementById('insp-status');
+      const descEl = document.getElementById('insp-desc');
+
+      if (isErr) {
+        statusEl.textContent = 'FAIL';
+        statusEl.className = 'font-bold apple-error-text';
+        descEl.textContent = `ตรวจพบความผิดพลาดที่ ${toHex(row)} Bit ${bit}: ค่าจริง (${actBit}) ไม่ตรงกับค่าที่คาดหวัง (${expBit})`;
+      } else {
+        statusEl.textContent = 'OK';
+        statusEl.className = 'font-bold text-apple-blue';
+        descEl.textContent = `เซลล์ ${toHex(row)} Bit ${bit} ทำงานปกติ (Byte: ${toHex(state.physicalMem[row])} / ${toBin(state.physicalMem[row])})`;
+      }
+    }
+
+    function renderInsight() {
+      const pat = PATTERNS.find(p => p.id === state.patternId);
+      if (!pat) return;
+      document.getElementById('insight-badge').textContent = pat.name;
+      document.getElementById('insight-target').textContent = pat.target;
+      document.getElementById('insight-how').textContent = pat.how;
+      document.getElementById('insight-defect').textContent = pat.defect;
+    }
+
+    function renderPlaybackState() {
+      const badge = document.getElementById('sim-state-badge');
+      const icon = document.getElementById('play-icon');
+      const label = document.getElementById('play-label');
+
+      if (state.running) {
+        badge.textContent = 'RUNNING';
+        badge.className = 'font-mono text-[11px] font-medium text-apple-blue';
+        icon.textContent = '⏸';
+        label.textContent = 'Pause';
+      } else {
+        badge.textContent = 'PAUSED';
+        badge.className = 'font-mono text-[11px] font-medium apple-muted';
+        icon.textContent = '▶';
+        label.textContent = 'Play';
+      }
+    }
+
+    function renderAll() {
+      renderTelemetry();
+      renderDataBus();
+      renderDramGrid();
+      renderInspector();
+      renderInsight();
+      renderPlaybackState();
+    }
+
+    // =========================================================================
+    // 6. LIFECYCLE & EVENTS
+    // =========================================================================
+    function stopLoop() {
+      if (state.timer) {
+        clearInterval(state.timer);
+        state.timer = null;
+      }
+      state.running = false;
+      renderPlaybackState();
+      renderTelemetry();
+    }
+
+    function startLoop() {
+      if (state.timer) clearInterval(state.timer);
+      state.running = true;
+      renderPlaybackState();
+      renderTelemetry();
+      state.timer = setInterval(stepSimulation, SPEED_MAP[state.speedIdx].ms);
+    }
+
+    function resetSimulation(autoStart = false) {
+      stopLoop();
+      state.phase = 'WRITE';
+      state.row = 0;
+      state.stepCount = 0;
+      state.loopCount = 1;
+      state.subCycle = 0;
+      state.errors = 0;
+      state.physicalMem.fill(0);
+      state.prevPhysicalMem.fill(0);
+      state.expectedMem.fill(0);
+      state.errorCells.clear();
+      state.activeBusByte = 0;
+      state.activeByteMask = 0xFF;
+
+      const pat = PATTERNS.find(p => p.id === state.patternId);
+      appendLog('INFO', `Pattern → ${pat.name}`);
+
+      renderControls();
+      renderAll();
+      if (autoStart) startLoop();
+    }
+
+    document.getElementById('btn-play').addEventListener('click', () => {
+      if (state.running) stopLoop();
+      else startLoop();
+    });
+
+    document.getElementById('btn-step').addEventListener('click', () => {
+      stopLoop();
+      stepSimulation();
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      resetSimulation(false);
+    });
+
+    document.getElementById('speed-slider').addEventListener('input', (e) => {
+      state.speedIdx = parseInt(e.target.value, 10);
+      document.getElementById('speed-label').textContent = SPEED_MAP[state.speedIdx].label;
+      if (state.running) startLoop();
+    });
+
+    document.getElementById('btn-clear-log').addEventListener('click', () => {
+      document.getElementById('event-log').innerHTML = '';
+    });
+
+    // =========================================================================
+    // 7. THEME SWITCHER (LIGHT / DARK)
+    // =========================================================================
+    function setTheme(mode) {
+      const isDark = mode === 'dark';
+      document.documentElement.classList.toggle('dark', isDark);
+      document.getElementById('theme-light-btn').classList.toggle('active', !isDark);
+      document.getElementById('theme-dark-btn').classList.toggle('active', isDark);
+      try { localStorage.setItem('onu-dram-theme', mode); } catch (_) {}
+    }
+
+    document.getElementById('theme-light-btn').addEventListener('click', () => setTheme('light'));
+    document.getElementById('theme-dark-btn').addEventListener('click', () => setTheme('dark'));
+
+    // Initialize default Light Mode (or saved preference)
+    try {
+      const saved = localStorage.getItem('onu-dram-theme');
+      if (saved === 'dark') setTheme('dark');
+    } catch (_) {}
+
+    // Boot
+    resetSimulation(true);
+  </script>
+</body>
+</html>
